@@ -52,13 +52,15 @@ public class AutoJdbcTokenStore extends JdbcTokenStore implements ExtTokenStore 
 
     private JdbcTemplate jdbcTemplate;
 
-    private static final String DEFAULT_ACCESS_TOKEN_INSERT_STATEMENT = "insert into oauth_access_token (token_id, token, authentication_id, user_name, client_id, issued_at, expires_at, authentication, refresh_token) values (?, ?, ?, ?, ?, ?, ?, ?, ?)";
+    private static final String DEFAULT_ACCESS_TOKEN_INSERT_STATEMENT = "insert into oauth_access_token (token_id, token, authentication_id, subject_id, client_id, issued_at, expires_at, authentication, refresh_token) values (?, ?, ?, ?, ?, ?, ?, ?, ?)";
     private static final String DEFAULT_SELECT_ACCESS_TOKEN_FROM_REFRESH_TOKEN =
         "select token_id, token from oauth_access_token where refresh_token = ?";
     private static final String DEFAULT_REFRESH_TOKEN_SELECT_STATEMENT = "select token_id, token from oauth_refresh_token where token_id = ? FOR UPDATE";
-	private static final String DEFAULT_REFRESH_TOKEN_INSERT_STATEMENT = "insert into oauth_refresh_token (token_id, token, authentication_id, user_name, client_id, issued_at, expires_at, authentication) values (?, ?, ?, ?, ?, ?, ?, ?)";
+	private static final String DEFAULT_REFRESH_TOKEN_INSERT_STATEMENT = "insert into oauth_refresh_token (token_id, token, authentication_id, subject_id, client_id, issued_at, expires_at, authentication) values (?, ?, ?, ?, ?, ?, ?, ?)";
 	private static final String DEFAULT_DELETE_EXPIRED_ACCESS_TOKENS_STATEMENT = "delete from oauth_access_token where expires_at < ?";
     private static final String DEFAULT_DELETE_EXPIRED_REFRESH_TOKENS_STATEMENT = "delete from oauth_refresh_token where expires_at < ?";
+    private static final String DEFAULT_ACCESS_TOKENS_FROM_SUBJECT_SELECT_STATEMENT = "select token_id, token from oauth_access_token where subject_id = ?";
+    private static final String DEFAULT_ACCESS_TOKENS_FROM_SUBJECT_AND_CLIENT_SELECT_STATEMENT = "select token_id, token from oauth_access_token where subject_id = ? and client_id = ?";
 
     private String insertAccessTokenSql = DEFAULT_ACCESS_TOKEN_INSERT_STATEMENT;
     private String selectAccessTokenFromRefreshTokenSql = DEFAULT_SELECT_ACCESS_TOKEN_FROM_REFRESH_TOKEN;
@@ -79,6 +81,10 @@ public class AutoJdbcTokenStore extends JdbcTokenStore implements ExtTokenStore 
         // read back anyway
         this.authenticationKeyGenerator = new ExtendedAuthenticationKeyGenerator();
         super.setAuthenticationKeyGenerator(this.authenticationKeyGenerator );
+
+        // tokens are indexed by subject id: usernames are not unique across realms
+        super.setSelectAccessTokensFromUserNameSql(DEFAULT_ACCESS_TOKENS_FROM_SUBJECT_SELECT_STATEMENT);
+        super.setSelectAccessTokensFromUserNameAndClientIdSql(DEFAULT_ACCESS_TOKENS_FROM_SUBJECT_AND_CLIENT_SELECT_STATEMENT);
     }
 
 
@@ -168,7 +174,7 @@ public class AutoJdbcTokenStore extends JdbcTokenStore implements ExtTokenStore 
 
 		jdbcTemplate.update(insertAccessTokenSql, new Object[] { extractTokenKey(token.getValue()),
 				new SqlLobValue(serializeAccessToken(token)), authenticationKeyGenerator.extractKey(authentication),
-				authentication.isClientOnly() ? null : authentication.getName(),
+				authentication.isClientOnly() ? null : authentication.getUserAuthentication().getName(),
 				authentication.getOAuth2Request().getClientId(),
                 issuedAt, expiresAt,
 				new SqlLobValue(serializeAuthentication(authentication)), extractTokenKey(refreshToken) }, new int[] {
@@ -184,7 +190,7 @@ public class AutoJdbcTokenStore extends JdbcTokenStore implements ExtTokenStore 
 
 		jdbcTemplate.update(insertRefreshTokenSql, new Object[] { extractTokenKey(refreshToken.getValue()),
 				new SqlLobValue(serializeRefreshToken(refreshToken)),authenticationKeyGenerator.extractKey(authentication),
-				authentication.isClientOnly() ? null : authentication.getName(),
+				authentication.isClientOnly() ? null : authentication.getUserAuthentication().getName(),
 				authentication.getOAuth2Request().getClientId(),
                 new java.sql.Timestamp(System.currentTimeMillis()), expiresAt,
 				new SqlLobValue(serializeAuthentication(authentication)) }, new int[] { 
