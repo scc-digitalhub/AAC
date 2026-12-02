@@ -16,6 +16,7 @@
 
 package it.smartcommunitylab.aac.oauth.store.jdbc;
 
+import it.smartcommunitylab.aac.core.auth.UserAuthentication;
 import it.smartcommunitylab.aac.oauth.AACOAuth2AccessToken;
 import it.smartcommunitylab.aac.oauth.store.ExtTokenStore;
 import it.smartcommunitylab.aac.oauth.store.ExtendedAuthenticationKeyGenerator;
@@ -31,6 +32,7 @@ import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.support.SqlLobValue;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.common.ExpiringOAuth2RefreshToken;
 import org.springframework.security.oauth2.common.OAuth2AccessToken;
 import org.springframework.security.oauth2.common.OAuth2RefreshToken;
@@ -169,7 +171,7 @@ public class AutoJdbcTokenStore extends JdbcTokenStore implements ExtTokenStore 
 		jdbcTemplate.update(insertAccessTokenSql, new Object[] { extractTokenKey(token.getValue()),
 				new SqlLobValue(serializeAccessToken(token)), authenticationKeyGenerator.extractKey(authentication),
 				// user_name column: subject id of the user, null for client only tokens
-				authentication.isClientOnly() ? null : authentication.getUserAuthentication().getName(),
+				extractSubjectId(authentication),
 				authentication.getOAuth2Request().getClientId(),
                 issuedAt, expiresAt,
 				new SqlLobValue(serializeAuthentication(authentication)), extractTokenKey(refreshToken) }, new int[] {
@@ -186,13 +188,23 @@ public class AutoJdbcTokenStore extends JdbcTokenStore implements ExtTokenStore 
 		jdbcTemplate.update(insertRefreshTokenSql, new Object[] { extractTokenKey(refreshToken.getValue()),
 				new SqlLobValue(serializeRefreshToken(refreshToken)),authenticationKeyGenerator.extractKey(authentication),
 				// user_name column: subject id of the user, null for client only tokens
-				authentication.isClientOnly() ? null : authentication.getUserAuthentication().getName(),
+				extractSubjectId(authentication),
 				authentication.getOAuth2Request().getClientId(),
                 new java.sql.Timestamp(System.currentTimeMillis()), expiresAt,
 				new SqlLobValue(serializeAuthentication(authentication)) }, new int[] { 
 					Types.VARCHAR, Types.BLOB, Types.VARCHAR, Types.VARCHAR, Types.VARCHAR, Types.TIMESTAMP, Types.TIMESTAMP, Types.BLOB });
 	}
 
+
+    private String extractSubjectId(OAuth2Authentication authentication) {
+        Authentication userAuth = authentication.getUserAuthentication();
+        if (userAuth instanceof UserAuthentication) {
+            return ((UserAuthentication) userAuth).getSubjectId();
+        }
+
+        // no user (client only) or another kind of authentication
+        return userAuth != null ? userAuth.getName() : null;
+    }
 
     @Override
     public void deleteExpiredAccessTokens(long interval) {
