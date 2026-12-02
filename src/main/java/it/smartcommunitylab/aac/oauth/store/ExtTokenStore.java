@@ -52,10 +52,10 @@ public interface ExtTokenStore extends TokenStore {
 
 
     /**
-     * @param userName the subject id of the user (tokens are indexed by subject)
+     * @param subjectId the subject id to search, kept in the user_name column
      * @return a collection of access tokens
      */
-    Collection<OAuth2AccessToken> findTokensByUserName(String userName);
+    Collection<OAuth2AccessToken> findTokensBySubject(String subjectId);
 
 
     /**

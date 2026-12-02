@@ -95,7 +95,7 @@ public class TokenStoreSubjectIndexTest {
         assertThat(TokenStoreTestUtils.countBySubject(dataSource, table, userOne.getUserId())).isGreaterThan(before);
         // the username is not written anymore, nor usable as lookup key
         assertThat(TokenStoreTestUtils.countBySubject(dataSource, table, USERNAME)).isZero();
-        assertThat(tokenStore.findTokensByUserName(USERNAME)).isEmpty();
+        assertThat(tokenStore.findTokensBySubject(USERNAME)).isEmpty();
     }
 
     @Test
@@ -120,9 +120,9 @@ public class TokenStoreSubjectIndexTest {
         TokenStoreTestUtils.passwordGrant(mockMvc, clientTwo, userTwo);
 
         // each lookup returns only the tokens of its own subject
-        assertThat(TokenStoreTestUtils.subjects(tokenStore.findTokensByUserName(userOne.getUserId())))
+        assertThat(TokenStoreTestUtils.subjects(tokenStore.findTokensBySubject(userOne.getUserId())))
             .containsExactly(userOne.getUserId());
-        assertThat(TokenStoreTestUtils.subjects(tokenStore.findTokensByUserName(userTwo.getUserId())))
+        assertThat(TokenStoreTestUtils.subjects(tokenStore.findTokensBySubject(userTwo.getUserId())))
             .containsExactly(userTwo.getUserId());
     }
 
@@ -137,15 +137,15 @@ public class TokenStoreSubjectIndexTest {
             clientOne.getClientSecret()
         );
 
-        // no user: the subject column stays null, the client id is not used in its place
+        // no user: the user_name column stays null, the client id is not used in its place
         assertThat(TokenStoreTestUtils.countClientOnly(dataSource, clientId)).isGreaterThan(before);
-        assertThat(tokenStore.findTokensByUserName(clientId)).isEmpty();
+        assertThat(tokenStore.findTokensBySubject(clientId)).isEmpty();
     }
 
     @Test
     public void unknownOrNullSubject_returnsNoTokens() {
-        assertThat(tokenStore.findTokensByUserName("no-such-subject")).isEmpty();
-        assertThat(tokenStore.findTokensByUserName(null)).isEmpty();
+        assertThat(tokenStore.findTokensBySubject("no-such-subject")).isEmpty();
+        assertThat(tokenStore.findTokensBySubject(null)).isEmpty();
     }
 
     @Test

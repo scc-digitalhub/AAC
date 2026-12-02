@@ -783,7 +783,7 @@ public class MyUserManager {
 
         // tokenStore indexes tokens by subject id
         Collection<AACOAuth2AccessToken> tokens = tokenStore
-            .findTokensByUserName(subjectId)
+            .findTokensBySubject(subjectId)
             .stream()
             .filter(t -> AACOAuth2AccessToken.class.isInstance(t))
             .map(t -> (AACOAuth2AccessToken) t)

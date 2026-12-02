@@ -45,8 +45,8 @@ import org.springframework.util.MultiValueMap;
 
 /*
  * Helpers for token store tests: pick the bootstrap config of a realm,
- * issue user tokens via password grant and inspect the stored rows
- * by the subject column.
+ * issue user tokens via password grant and inspect the stored rows:
+ * the user_name column holds the subject id.
  */
 public class TokenStoreTestUtils {
 
@@ -66,10 +66,10 @@ public class TokenStoreTestUtils {
     }
 
     /*
-     * Rows of a token table bound to the given value of the subject column
+     * Rows of a token table bound to the given value of the user_name column
      */
     public static int countBySubject(DataSource dataSource, String table, String subject) {
-        String sql = "select count(*) from " + table + " where subject_id = ?";
+        String sql = "select count(*) from " + table + " where user_name = ?";
         Integer count = new JdbcTemplate(dataSource).queryForObject(sql, Integer.class, subject);
         return count == null ? 0 : count;
     }
@@ -78,7 +78,7 @@ public class TokenStoreTestUtils {
      * Access tokens of a client stored with no subject (client only)
      */
     public static int countClientOnly(DataSource dataSource, String clientId) {
-        String sql = "select count(*) from " + ACCESS_TOKEN_TABLE + " where client_id = ? and subject_id is null";
+        String sql = "select count(*) from " + ACCESS_TOKEN_TABLE + " where client_id = ? and user_name is null";
         Integer count = new JdbcTemplate(dataSource).queryForObject(sql, Integer.class, clientId);
         return count == null ? 0 : count;
     }

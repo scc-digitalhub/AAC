@@ -948,7 +948,7 @@ public class UserManager {
             throw new NoSuchUserException();
         }
 
-        Collection<OAuth2AccessToken> tokens = tokenStore.findTokensByUserName(subjectId);
+        Collection<OAuth2AccessToken> tokens = tokenStore.findTokensBySubject(subjectId);
         return tokens;
     }
 
