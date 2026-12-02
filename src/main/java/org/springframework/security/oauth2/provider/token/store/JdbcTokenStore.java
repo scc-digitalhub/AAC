@@ -308,16 +308,17 @@ public class JdbcTokenStore implements TokenStore {
 		return accessTokens;
 	}
 
-	public Collection<OAuth2AccessToken> findTokensByUserName(String userName) {
+	public Collection<OAuth2AccessToken> findTokensBySubject(String subjectId) {
 		List<OAuth2AccessToken> accessTokens = new ArrayList<OAuth2AccessToken>();
 
 		try {
+			// the user_name column holds the subject id of the user
 			accessTokens = jdbcTemplate.query(selectAccessTokensFromUserNameSql, new SafeAccessTokenRowMapper(),
-					userName);
+					subjectId);
 		}
 		catch (EmptyResultDataAccessException e) {
 			if (LOG.isInfoEnabled())
-				LOG.info("Failed to find access token for userName " + userName);
+				LOG.info("Failed to find access token for subjectId " + subjectId);
 		}
 		accessTokens = removeNulls(accessTokens);
 
