@@ -114,6 +114,25 @@ public class UserTokenTestUtils {
         return token(mockMvc, clientId, clientSecret, params, expectedStatus);
     }
 
+    /*
+     * Tokens for the given user from the password grant: AAC never issues a
+     * refresh token in this flow, offline_access is removed from the request
+     */
+    public static Map<String, Serializable> passwordGrant(
+        MockMvc mockMvc,
+        String clientId,
+        String clientSecret,
+        String username,
+        String password
+    ) throws Exception {
+        MultiValueMap<String, String> params = new LinkedMultiValueMap<>();
+        params.add(OAuth2ParameterNames.GRANT_TYPE, AuthorizationGrantType.PASSWORD.getValue());
+        params.add(OAuth2ParameterNames.USERNAME, username);
+        params.add(OAuth2ParameterNames.PASSWORD, password);
+        params.add(OAuth2ParameterNames.SCOPE, "");
+        return token(mockMvc, clientId, clientSecret, params, 200);
+    }
+
     private static Map<String, Serializable> token(
         MockMvc mockMvc,
         String clientId,

@@ -258,14 +258,23 @@ public class AutoJdbcTokenStore extends JdbcTokenStore implements ExtTokenStore 
         }
 
         // refresh tokens first: we need to revoke all their access tokens as well
-        for (OAuth2RefreshToken refreshToken : findRefreshTokensBySubject(subjectId)) {
+        Collection<OAuth2RefreshToken> refreshTokens = findRefreshTokensBySubject(subjectId);
+        for (OAuth2RefreshToken refreshToken : refreshTokens) {
             removeAccessTokenUsingRefreshToken(refreshToken);
             removeRefreshToken(refreshToken);
         }
 
         // access tokens left are those issued without a refresh token
-        for (OAuth2AccessToken accessToken : findTokensBySubject(subjectId)) {
+        Collection<OAuth2AccessToken> accessTokens = findTokensBySubject(subjectId);
+        for (OAuth2AccessToken accessToken : accessTokens) {
             removeAccessToken(accessToken);
         }
+
+        logger.debug(
+            "removed {} refresh tokens with their access tokens and {} other access tokens for subject {}",
+            refreshTokens.size(),
+            accessTokens.size(),
+            subjectId
+        );
     }
 }

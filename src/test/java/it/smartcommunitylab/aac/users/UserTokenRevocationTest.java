@@ -43,7 +43,7 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
  * A deleted user must not obtain tokens anymore: its access and refresh
  * tokens are removed on delete, a refresh and the exchange of a code issued
  * before the delete are refused at the token endpoint.
- * Tokens are stored by subject id, so users with the same username are untouched.
+ * Only the tokens of the removed user are revoked, the other users keep theirs.
  * Each test uses its own reserved user of realm "test" (del-token-* in
  * bootstrap-test.yaml), so the users shared with other tests are untouched.
  */
@@ -64,6 +64,9 @@ public class UserTokenRevocationTest {
     private static final String KEPT_ID = "d0000008-0000-4000-8000-000000000008";
     private static final String INTROSPECT_USER = "del-token-introspect";
     private static final String INTROSPECT_ID = "d0000009-0000-4000-8000-000000000009";
+    private static final String OTHER_USER = "del-token-other";
+    private static final String OTHER_ID = "d000000f-0000-4000-8000-00000000000f";
+    private static final String PASSWORD = "test123";
 
     @Autowired
     private MockMvc mockMvc;
@@ -138,17 +141,26 @@ public class UserTokenRevocationTest {
     }
 
     @Test
-    @WithMockUserAuthentication(username = KEPT_USER, realm = REALM)
-    public void removeTokensKeepsSameUsernameOfOtherSubject() throws Exception {
-        String refreshToken = OAuth2TestUtils.getUserRefreshTokenViaAuthCodeWithBasicAuth(mockMvc, clientId, clientSecret);
+    @WithMockUserAuthentication(username = OTHER_USER, realm = REALM)
+    public void removeUserKeepsOtherUsersTokens() throws Exception {
+        // the removed user holds a refresh token, the kept one an access token
+        String otherRefreshToken = OAuth2TestUtils.getUserRefreshTokenViaAuthCodeWithBasicAuth(mockMvc, clientId, clientSecret);
+        Map<String, Serializable> kept = UserTokenTestUtils.passwordGrant(mockMvc, clientId, clientSecret, KEPT_USER, PASSWORD);
+        String keptAccessToken = (String) kept.get(OAuth2ParameterNames.ACCESS_TOKEN);
 
-        // same username, different subject: as a homonym user of another realm
-        tokenStore.removeTokensBySubject("another-subject-id");
+        UserSessionTestUtils.runAsAdmin(() -> userManager.removeUser(REALM, OTHER_ID));
 
+        // the tokens of the removed user are revoked, refresh tokens included
+        assertThat(tokenStore.findTokensBySubject(OTHER_ID)).isEmpty();
+        assertThat(tokenStore.readRefreshToken(otherRefreshToken)).isNull();
+        UserTokenTestUtils.assertInvalidGrant(
+            UserTokenTestUtils.refresh(mockMvc, clientId, clientSecret, otherRefreshToken, 400)
+        );
+
+        // the tokens of the other user are untouched
         assertThat(tokenStore.findTokensBySubject(KEPT_ID)).isNotEmpty();
-        assertThat(tokenStore.readRefreshToken(refreshToken)).isNotNull();
-        Map<String, Serializable> response = UserTokenTestUtils.refresh(mockMvc, clientId, clientSecret, refreshToken, 200);
-        assertThat(response.get(OAuth2ParameterNames.ACCESS_TOKEN)).isNotNull();
+        assertThat(OAuth2TestUtils.introspectTokenWithBasicAuth(mockMvc, keptAccessToken, "", clientId, clientSecret))
+            .isTrue();
     }
 
     @Test

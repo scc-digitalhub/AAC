@@ -175,6 +175,16 @@ realms:
         name: Delete
         surname: Me
         confirmed: true
+      - uuid: d000000000000000000000000000000f
+        userId: d000000f-0000-4000-8000-00000000000f
+        username: del-token-other
+        email: del-token-other@local.it
+        type: account:internal
+        authority: internal
+        provider: tinternal
+        name: Delete
+        surname: Me
+        confirmed: true
     
     credentials:
       - type: credentials:password
@@ -218,6 +228,13 @@ realms:
         id: e0000009-0000-4000-8000-000000000009
         username: del-token-introspect
         userId: d0000009-0000-4000-8000-000000000009
+        password: test123
+      - type: credentials:password
+        authority: password
+        provider: tpassword
+        id: e000000f-0000-4000-8000-00000000000f
+        username: del-token-other
+        userId: d000000f-0000-4000-8000-00000000000f
         password: test123
         
         
