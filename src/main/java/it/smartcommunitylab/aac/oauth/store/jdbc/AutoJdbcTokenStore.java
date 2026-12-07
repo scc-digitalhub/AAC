@@ -16,6 +16,7 @@
 
 package it.smartcommunitylab.aac.oauth.store.jdbc;
 
+import it.smartcommunitylab.aac.core.auth.UserAuthentication;
 import it.smartcommunitylab.aac.oauth.AACOAuth2AccessToken;
 import it.smartcommunitylab.aac.oauth.store.ExtTokenStore;
 import it.smartcommunitylab.aac.oauth.store.ExtendedAuthenticationKeyGenerator;
@@ -64,7 +65,7 @@ public class AutoJdbcTokenStore extends JdbcTokenStore implements ExtTokenStore 
 	private static final String DEFAULT_REFRESH_TOKEN_INSERT_STATEMENT = "insert into oauth_refresh_token (token_id, token, authentication_id, user_name, client_id, issued_at, expires_at, authentication) values (?, ?, ?, ?, ?, ?, ?, ?)";
 	private static final String DEFAULT_DELETE_EXPIRED_ACCESS_TOKENS_STATEMENT = "delete from oauth_access_token where expires_at < ?";
     private static final String DEFAULT_DELETE_EXPIRED_REFRESH_TOKENS_STATEMENT = "delete from oauth_refresh_token where expires_at < ?";
-    private static final String DEFAULT_REFRESH_TOKENS_FROM_USERNAME_SELECT_STATEMENT = "select token_id, token from oauth_refresh_token where user_name = ?";
+    private static final String DEFAULT_REFRESH_TOKENS_FROM_SUBJECT_SELECT_STATEMENT = "select token_id, token from oauth_refresh_token where user_name = ?";
     private static final String DEFAULT_REFRESH_TOKEN_DELETE_BY_ID_STATEMENT = "delete from oauth_refresh_token where token_id = ?";
 
     private String insertAccessTokenSql = DEFAULT_ACCESS_TOKEN_INSERT_STATEMENT;
@@ -74,7 +75,7 @@ public class AutoJdbcTokenStore extends JdbcTokenStore implements ExtTokenStore 
 	private String insertRefreshTokenSql = DEFAULT_REFRESH_TOKEN_INSERT_STATEMENT;
     private String selectRefreshTokenSql = DEFAULT_REFRESH_TOKEN_SELECT_STATEMENT;
     private String deleteExpiredRefreshTokenSql = DEFAULT_DELETE_EXPIRED_REFRESH_TOKENS_STATEMENT;
-    private String selectRefreshTokensFromUserNameSql = DEFAULT_REFRESH_TOKENS_FROM_USERNAME_SELECT_STATEMENT;
+    private String selectRefreshTokensFromSubjectSql = DEFAULT_REFRESH_TOKENS_FROM_SUBJECT_SELECT_STATEMENT;
     private String deleteRefreshTokenByIdSql = DEFAULT_REFRESH_TOKEN_DELETE_BY_ID_STATEMENT;
 
     private AuthenticationKeyGenerator authenticationKeyGenerator = new DefaultAuthenticationKeyGenerator();
@@ -177,7 +178,8 @@ public class AutoJdbcTokenStore extends JdbcTokenStore implements ExtTokenStore 
 
 		jdbcTemplate.update(insertAccessTokenSql, new Object[] { extractTokenKey(token.getValue()),
 				new SqlLobValue(serializeAccessToken(token)), authenticationKeyGenerator.extractKey(authentication),
-				authentication.isClientOnly() ? null : authentication.getName(),
+				// user_name column: subject id of the user, null for client only tokens
+				extractSubjectId(authentication),
 				authentication.getOAuth2Request().getClientId(),
                 issuedAt, expiresAt,
 				new SqlLobValue(serializeAuthentication(authentication)), extractTokenKey(refreshToken) }, new int[] {
@@ -193,13 +195,24 @@ public class AutoJdbcTokenStore extends JdbcTokenStore implements ExtTokenStore 
 
 		jdbcTemplate.update(insertRefreshTokenSql, new Object[] { extractTokenKey(refreshToken.getValue()),
 				new SqlLobValue(serializeRefreshToken(refreshToken)),authenticationKeyGenerator.extractKey(authentication),
-				authentication.isClientOnly() ? null : authentication.getName(),
+				// user_name column: subject id of the user, null for client only tokens
+				extractSubjectId(authentication),
 				authentication.getOAuth2Request().getClientId(),
                 new java.sql.Timestamp(System.currentTimeMillis()), expiresAt,
 				new SqlLobValue(serializeAuthentication(authentication)) }, new int[] { 
 					Types.VARCHAR, Types.BLOB, Types.VARCHAR, Types.VARCHAR, Types.VARCHAR, Types.TIMESTAMP, Types.TIMESTAMP, Types.BLOB });
 	}
 
+
+    private String extractSubjectId(OAuth2Authentication authentication) {
+        Authentication userAuth = authentication.getUserAuthentication();
+        if (userAuth instanceof UserAuthentication) {
+            return ((UserAuthentication) userAuth).getSubjectId();
+        }
+
+        // no user (client only) or another kind of authentication
+        return userAuth != null ? userAuth.getName() : null;
+    }
 
     @Override
     public void deleteExpiredAccessTokens(long interval) {
@@ -219,10 +232,10 @@ public class AutoJdbcTokenStore extends JdbcTokenStore implements ExtTokenStore 
       }
 
     @Override
-    public Collection<OAuth2RefreshToken> findRefreshTokensByUserName(String userName) {
+    public Collection<OAuth2RefreshToken> findRefreshTokensBySubject(String subjectId) {
         // as for access tokens: unreadable tokens are removed and skipped
         List<OAuth2RefreshToken> refreshTokens = jdbcTemplate.query(
-            selectRefreshTokensFromUserNameSql,
+            selectRefreshTokensFromSubjectSql,
             (rs, rowNum) -> {
                 try {
                     return deserializeRefreshToken(rs.getBytes(2));
@@ -231,34 +244,28 @@ public class AutoJdbcTokenStore extends JdbcTokenStore implements ExtTokenStore 
                     return null;
                 }
             },
-            userName
+            subjectId
         );
 
         return refreshTokens.stream().filter(Objects::nonNull).collect(Collectors.toList());
     }
 
     @Override
-    public void removeTokensByUserName(String userName, String subjectId) {
-        if (userName == null || subjectId == null) {
-            // nothing to match: tokens are looked up by username and checked by subject
+    public void removeTokensBySubject(String subjectId) {
+        if (subjectId == null) {
+            // nothing to match: client only tokens have no subject
             return;
         }
 
         // refresh tokens first: we need to revoke all their access tokens as well
-        for (OAuth2RefreshToken refreshToken : findRefreshTokensByUserName(userName)) {
-            OAuth2Authentication auth = readAuthenticationForRefreshToken(refreshToken);
-            Authentication user = auth != null ? auth.getUserAuthentication() : null;
-            if (user != null && subjectId.equals(user.getName())) {
-                removeAccessTokenUsingRefreshToken(refreshToken);
-                removeRefreshToken(refreshToken);
-            }
+        for (OAuth2RefreshToken refreshToken : findRefreshTokensBySubject(subjectId)) {
+            removeAccessTokenUsingRefreshToken(refreshToken);
+            removeRefreshToken(refreshToken);
         }
 
         // access tokens left are those issued without a refresh token
-        for (OAuth2AccessToken accessToken : findTokensByUserName(userName)) {
-            if (accessToken instanceof AACOAuth2AccessToken && subjectId.equals(((AACOAuth2AccessToken) accessToken).getSubject())) {
-                removeAccessToken(accessToken);
-            }
+        for (OAuth2AccessToken accessToken : findTokensBySubject(subjectId)) {
+            removeAccessToken(accessToken);
         }
     }
 }

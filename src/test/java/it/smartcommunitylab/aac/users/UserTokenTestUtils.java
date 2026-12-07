@@ -22,20 +22,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import it.smartcommunitylab.aac.oauth.AACOAuth2AccessToken;
 import it.smartcommunitylab.aac.oauth.endpoint.AuthorizationEndpoint;
 import it.smartcommunitylab.aac.oauth.endpoint.TokenEndpoint;
-import it.smartcommunitylab.aac.oauth.store.ExtTokenStore;
 import java.io.Serializable;
-import java.sql.Types;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
-import javax.sql.DataSource;
 import org.springframework.http.MediaType;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.support.SqlLobValue;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.endpoint.OAuth2ParameterNames;
@@ -58,46 +50,7 @@ public class UserTokenTestUtils {
     private static final TypeReference<HashMap<String, Serializable>> typeRef =
         new TypeReference<HashMap<String, Serializable>>() {};
 
-    public static final String ACCESS_TOKEN_TABLE = "oauth_access_token";
-    public static final String REFRESH_TOKEN_TABLE = "oauth_refresh_token";
-
     private UserTokenTestUtils() {}
-
-    /*
-     * Access tokens of a user: the store keeps them by username, the subject is read from the token
-     */
-    public static List<AACOAuth2AccessToken> userTokens(ExtTokenStore store, String username, String subjectId) {
-        return store
-            .findTokensByUserName(username)
-            .stream()
-            .filter(t -> t instanceof AACOAuth2AccessToken)
-            .map(t -> (AACOAuth2AccessToken) t)
-            .filter(t -> subjectId.equals(t.getSubject()))
-            .collect(Collectors.toList());
-    }
-
-    /*
-     * Write a token row as a damaged store could hold it: bound to the
-     * username, with a content that can not be read back
-     */
-    public static void insertRawToken(DataSource dataSource, String table, String tokenId, String username) {
-        byte[] content = new byte[] { 1, 2, 3 };
-        new JdbcTemplate(dataSource)
-            .update(
-                "insert into " + table + " (token_id, token, user_name, authentication) values (?, ?, ?, ?)",
-                new Object[] { tokenId, new SqlLobValue(content), username, new SqlLobValue(content) },
-                new int[] { Types.VARCHAR, Types.BLOB, Types.VARCHAR, Types.BLOB }
-            );
-    }
-
-    public static int countTokens(DataSource dataSource, String table, String username) {
-        String sql = "select count(*) from " + table + " where user_name = ?";
-        return new JdbcTemplate(dataSource).queryForObject(sql, Integer.class, username);
-    }
-
-    public static void deleteTokens(DataSource dataSource, String table, String username) {
-        new JdbcTemplate(dataSource).update("delete from " + table + " where user_name = ?", username);
-    }
 
     /*
      * Authorize with the current (mock) user and return the issued code

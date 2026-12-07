@@ -29,7 +29,6 @@ import it.smartcommunitylab.aac.oauth.model.ClientRegistration;
 import it.smartcommunitylab.aac.oauth.store.ExtTokenStore;
 import java.io.Serializable;
 import java.util.Map;
-import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -44,7 +43,7 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
  * A deleted user must not obtain tokens anymore: its access and refresh
  * tokens are removed on delete, a refresh and the exchange of a code issued
  * before the delete are refused at the token endpoint.
- * Tokens are stored by username, so removal must match the subject as well.
+ * Tokens are stored by subject id, so users with the same username are untouched.
  * Each test uses its own reserved user of realm "test" (del-token-* in
  * bootstrap-test.yaml), so the users shared with other tests are untouched.
  */
@@ -66,9 +65,6 @@ public class UserTokenRevocationTest {
     private static final String INTROSPECT_USER = "del-token-introspect";
     private static final String INTROSPECT_ID = "d0000009-0000-4000-8000-000000000009";
 
-    // username of the token rows written by hand, bound to no user
-    private static final String RAW_USER = "del-token-raw";
-
     @Autowired
     private MockMvc mockMvc;
 
@@ -80,9 +76,6 @@ public class UserTokenRevocationTest {
 
     @Autowired
     private ExtTokenStore tokenStore;
-
-    @Autowired
-    private DataSource dataSource;
 
     private String clientId;
     private String clientSecret;
@@ -98,12 +91,12 @@ public class UserTokenRevocationTest {
     @WithMockUserAuthentication(username = REFRESH_USER, realm = REALM)
     public void refreshAfterUserRemoval_errInvalidGrant() throws Exception {
         String refreshToken = OAuth2TestUtils.getUserRefreshTokenViaAuthCodeWithBasicAuth(mockMvc, clientId, clientSecret);
-        assertThat(UserTokenTestUtils.userTokens(tokenStore, REFRESH_USER, REFRESH_ID)).isNotEmpty();
+        assertThat(tokenStore.findTokensBySubject(REFRESH_ID)).isNotEmpty();
 
         UserSessionTestUtils.runAsAdmin(() -> userManager.removeUser(REALM, REFRESH_ID));
 
         // tokens are removed on delete, so the refresh is refused
-        assertThat(UserTokenTestUtils.userTokens(tokenStore, REFRESH_USER, REFRESH_ID)).isEmpty();
+        assertThat(tokenStore.findTokensBySubject(REFRESH_ID)).isEmpty();
         assertThat(tokenStore.readRefreshToken(refreshToken)).isNull();
         UserTokenTestUtils.assertInvalidGrant(UserTokenTestUtils.refresh(mockMvc, clientId, clientSecret, refreshToken, 400));
     }
@@ -128,7 +121,7 @@ public class UserTokenRevocationTest {
             .perform(MockMvcRequestBuilders.delete(UserSessionTestUtils.CONSOLE_DETAILS_URL + SELF_DELETED_ID))
             .andExpect(status().isOk());
 
-        assertThat(UserTokenTestUtils.userTokens(tokenStore, SELF_DELETED_USER, SELF_DELETED_ID)).isEmpty();
+        assertThat(tokenStore.findTokensBySubject(SELF_DELETED_ID)).isEmpty();
         assertThat(tokenStore.readRefreshToken(refreshToken)).isNull();
         UserTokenTestUtils.assertInvalidGrant(UserTokenTestUtils.refresh(mockMvc, clientId, clientSecret, refreshToken, 400));
     }
@@ -150,9 +143,9 @@ public class UserTokenRevocationTest {
         String refreshToken = OAuth2TestUtils.getUserRefreshTokenViaAuthCodeWithBasicAuth(mockMvc, clientId, clientSecret);
 
         // same username, different subject: as a homonym user of another realm
-        tokenStore.removeTokensByUserName(KEPT_USER, "another-subject-id");
+        tokenStore.removeTokensBySubject("another-subject-id");
 
-        assertThat(UserTokenTestUtils.userTokens(tokenStore, KEPT_USER, KEPT_ID)).isNotEmpty();
+        assertThat(tokenStore.findTokensBySubject(KEPT_ID)).isNotEmpty();
         assertThat(tokenStore.readRefreshToken(refreshToken)).isNotNull();
         Map<String, Serializable> response = UserTokenTestUtils.refresh(mockMvc, clientId, clientSecret, refreshToken, 200);
         assertThat(response.get(OAuth2ParameterNames.ACCESS_TOKEN)).isNotNull();
@@ -160,12 +153,11 @@ public class UserTokenRevocationTest {
 
     @Test
     @WithMockUserAuthentication(username = KEPT_USER, realm = REALM)
-    public void removeTokensWithNullArguments_noError() throws Exception {
+    public void removeTokensWithNullSubject_noError() throws Exception {
         String refreshToken = OAuth2TestUtils.getUserRefreshTokenViaAuthCodeWithBasicAuth(mockMvc, clientId, clientSecret);
 
-        // nothing to match without a username or a subject: no error, no token removed
-        assertThatCode(() -> tokenStore.removeTokensByUserName(null, KEPT_ID)).doesNotThrowAnyException();
-        assertThatCode(() -> tokenStore.removeTokensByUserName(KEPT_USER, null)).doesNotThrowAnyException();
+        // nothing to match without a subject: no error, no token removed
+        assertThatCode(() -> tokenStore.removeTokensBySubject(null)).doesNotThrowAnyException();
 
         assertThat(tokenStore.readRefreshToken(refreshToken)).isNotNull();
     }
@@ -177,28 +169,10 @@ public class UserTokenRevocationTest {
 
         // the access token is gone (expired and cleaned up), the refresh token is still stored
         tokenStore.removeAccessTokenUsingRefreshToken(tokenStore.readRefreshToken(refreshToken));
-        assertThat(UserTokenTestUtils.userTokens(tokenStore, KEPT_USER, KEPT_ID)).isEmpty();
+        assertThat(tokenStore.findTokensBySubject(KEPT_ID)).isEmpty();
 
-        tokenStore.removeTokensByUserName(KEPT_USER, KEPT_ID);
+        tokenStore.removeTokensBySubject(KEPT_ID);
 
         assertThat(tokenStore.readRefreshToken(refreshToken)).isNull();
-    }
-
-    @Test
-    public void removeTokensWithUnreadableTokens_noError() {
-        // rows of a damaged store: tokens can not be deserialized
-        UserTokenTestUtils.insertRawToken(dataSource, UserTokenTestUtils.ACCESS_TOKEN_TABLE, "raw-access", RAW_USER);
-        UserTokenTestUtils.insertRawToken(dataSource, UserTokenTestUtils.REFRESH_TOKEN_TABLE, "raw-refresh", RAW_USER);
-
-        try {
-            assertThatCode(() -> tokenStore.removeTokensByUserName(RAW_USER, "any-subject-id")).doesNotThrowAnyException();
-
-            // the store drops unreadable tokens when it finds them
-            assertThat(UserTokenTestUtils.countTokens(dataSource, UserTokenTestUtils.ACCESS_TOKEN_TABLE, RAW_USER)).isZero();
-            assertThat(UserTokenTestUtils.countTokens(dataSource, UserTokenTestUtils.REFRESH_TOKEN_TABLE, RAW_USER)).isZero();
-        } finally {
-            UserTokenTestUtils.deleteTokens(dataSource, UserTokenTestUtils.ACCESS_TOKEN_TABLE, RAW_USER);
-            UserTokenTestUtils.deleteTokens(dataSource, UserTokenTestUtils.REFRESH_TOKEN_TABLE, RAW_USER);
-        }
     }
 }

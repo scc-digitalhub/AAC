@@ -52,22 +52,21 @@ public interface ExtTokenStore extends TokenStore {
 
 
     /**
-     * @param clientId the client id to search
+     * @param subjectId the subject id to search, kept in the user_name column
      * @return a collection of access tokens
      */
-    Collection<OAuth2AccessToken> findTokensByUserName(String userName);
+    Collection<OAuth2AccessToken> findTokensBySubject(String subjectId);
 
     /**
-     * @param userName the user name to search
+     * @param subjectId the subject id to search, kept in the user_name column
      * @return a collection of refresh tokens
      */
-    Collection<OAuth2RefreshToken> findRefreshTokensByUserName(String userName);
+    Collection<OAuth2RefreshToken> findRefreshTokensBySubject(String subjectId);
 
     /*
-     * Remove the access and refresh tokens of a user. Tokens are stored by
-     * username, which is not unique: only those bound to the subject are removed.
+     * Remove the access and refresh tokens of a user, looked up by subject id.
      */
-    public void removeTokensByUserName(String userName, String subjectId);
+    public void removeTokensBySubject(String subjectId);
 
 
     /**

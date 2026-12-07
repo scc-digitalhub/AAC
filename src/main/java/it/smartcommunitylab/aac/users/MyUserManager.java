@@ -188,8 +188,8 @@ public class MyUserManager {
                 approvalStore.revokeApprovals(clientApprovals);
             } catch (Exception e) {}
 
-            // tokens are stored by username: remove those bound to this user
-            tokenStore.removeTokensByUserName(details.getUsername(), userId);
+            // tokens are stored by subject: remove those of this user
+            tokenStore.removeTokensBySubject(userId);
 
             // let userService handle account, registrations etc
             userService.deleteUser(userId);
@@ -781,16 +781,13 @@ public class MyUserManager {
     public Collection<AACOAuth2AccessToken> getMyAccessTokens() {
         UserDetails details = curUserDetails();
         String subjectId = details.getSubjectId();
-        // WORKAROUND: currently tokenStore doesn't persist subject, but only username
-        // as such we fetch all matching username, and filter
-        String username = details.getUsername();
 
+        // tokenStore indexes tokens by subject id
         Collection<AACOAuth2AccessToken> tokens = tokenStore
-            .findTokensByUserName(username)
+            .findTokensBySubject(subjectId)
             .stream()
             .filter(t -> AACOAuth2AccessToken.class.isInstance(t))
             .map(t -> (AACOAuth2AccessToken) t)
-            .filter(t -> subjectId.equals(t.getSubject()))
             .collect(Collectors.toList());
 
         return tokens;

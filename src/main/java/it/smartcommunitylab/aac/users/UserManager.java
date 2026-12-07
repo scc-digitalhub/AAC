@@ -307,8 +307,8 @@ public class UserManager {
             approvalStore.revokeApprovals(clientApprovals);
         } catch (Exception e) {}
 
-        // tokens are stored by username: remove those bound to this user
-        tokenStore.removeTokensByUserName(userService.getUser(userId).getUsername(), userId);
+        // tokens are stored by subject: remove those of this user
+        tokenStore.removeTokensBySubject(userId);
 
         // TODO proxy for different realms?
 
@@ -950,7 +950,7 @@ public class UserManager {
             throw new NoSuchUserException();
         }
 
-        Collection<OAuth2AccessToken> tokens = tokenStore.findTokensByUserName(subjectId);
+        Collection<OAuth2AccessToken> tokens = tokenStore.findTokensBySubject(subjectId);
         return tokens;
     }
 
