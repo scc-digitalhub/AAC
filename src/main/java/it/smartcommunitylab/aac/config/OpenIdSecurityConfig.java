@@ -27,8 +27,10 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.oauth2.server.resource.authentication.OpaqueTokenAuthenticationProvider;
 import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
 import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
 import org.springframework.security.web.SecurityFilterChain;
@@ -66,11 +68,15 @@ public class OpenIdSecurityConfig {
             .authorizeRequests(authorizeRequests ->
                 authorizeRequests.anyRequest().hasAnyAuthority(Config.R_USER, Config.R_CLIENT)
             )
+            // bare authentication manager with only bearer
+            .authenticationManager(new ProviderManager(new OpaqueTokenAuthenticationProvider(tokenIntrospector)))
             // support passing token in request body via custom resolver
             .oauth2ResourceServer(oauth2 ->
                 oauth2
                     .bearerTokenResolver(bearerTokenResolver())
                     .opaqueToken(opaqueToken -> opaqueToken.introspector(tokenIntrospector))
+                    // invalid tokens are rejected in the filter: use 403
+                    .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.FORBIDDEN))
             )
             // disable request cache, we override redirects but still better enforce it
             .requestCache(requestCache -> requestCache.disable())
