@@ -57,6 +57,17 @@ public interface ExtTokenStore extends TokenStore {
      */
     Collection<OAuth2AccessToken> findTokensBySubject(String subjectId);
 
+    /**
+     * @param subjectId the subject id to search, kept in the user_name column
+     * @return a collection of refresh tokens
+     */
+    Collection<OAuth2RefreshToken> findRefreshTokensBySubject(String subjectId);
+
+    /*
+     * Remove the access and refresh tokens of a user, looked up by subject id.
+     */
+    public void removeTokensBySubject(String subjectId);
+
 
     /**
      * Delete tokens expired since interval
