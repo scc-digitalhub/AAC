@@ -193,7 +193,8 @@ public class MyUserManager {
                 approvalStore.revokeApprovals(clientApprovals);
             } catch (Exception e) {}
 
-            // TODO tokens
+            // tokens are stored by subject: remove those of this user
+            tokenStore.removeTokensBySubject(userId);
 
             // let userService handle account, registrations etc
             userService.deleteUser(userId);

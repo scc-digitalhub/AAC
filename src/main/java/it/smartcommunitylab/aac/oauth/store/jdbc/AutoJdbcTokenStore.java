@@ -24,6 +24,10 @@ import it.smartcommunitylab.aac.oauth.store.ExtendedAuthenticationKeyGenerator;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
+import java.util.Collection;
+import java.util.List;
+import java.util.Objects;
+import java.util.stream.Collectors;
 
 import javax.sql.DataSource;
 import org.slf4j.Logger;
@@ -61,6 +65,8 @@ public class AutoJdbcTokenStore extends JdbcTokenStore implements ExtTokenStore 
 	private static final String DEFAULT_REFRESH_TOKEN_INSERT_STATEMENT = "insert into oauth_refresh_token (token_id, token, authentication_id, user_name, client_id, issued_at, expires_at, authentication) values (?, ?, ?, ?, ?, ?, ?, ?)";
 	private static final String DEFAULT_DELETE_EXPIRED_ACCESS_TOKENS_STATEMENT = "delete from oauth_access_token where expires_at < ?";
     private static final String DEFAULT_DELETE_EXPIRED_REFRESH_TOKENS_STATEMENT = "delete from oauth_refresh_token where expires_at < ?";
+    private static final String DEFAULT_REFRESH_TOKENS_FROM_SUBJECT_SELECT_STATEMENT = "select token_id, token from oauth_refresh_token where user_name = ?";
+    private static final String DEFAULT_REFRESH_TOKEN_DELETE_BY_ID_STATEMENT = "delete from oauth_refresh_token where token_id = ?";
 
     private String insertAccessTokenSql = DEFAULT_ACCESS_TOKEN_INSERT_STATEMENT;
     private String selectAccessTokenFromRefreshTokenSql = DEFAULT_SELECT_ACCESS_TOKEN_FROM_REFRESH_TOKEN;
@@ -69,6 +75,8 @@ public class AutoJdbcTokenStore extends JdbcTokenStore implements ExtTokenStore 
 	private String insertRefreshTokenSql = DEFAULT_REFRESH_TOKEN_INSERT_STATEMENT;
     private String selectRefreshTokenSql = DEFAULT_REFRESH_TOKEN_SELECT_STATEMENT;
     private String deleteExpiredRefreshTokenSql = DEFAULT_DELETE_EXPIRED_REFRESH_TOKENS_STATEMENT;
+    private String selectRefreshTokensFromSubjectSql = DEFAULT_REFRESH_TOKENS_FROM_SUBJECT_SELECT_STATEMENT;
+    private String deleteRefreshTokenByIdSql = DEFAULT_REFRESH_TOKEN_DELETE_BY_ID_STATEMENT;
 
     private AuthenticationKeyGenerator authenticationKeyGenerator = new DefaultAuthenticationKeyGenerator();
 
@@ -222,5 +230,51 @@ public class AutoJdbcTokenStore extends JdbcTokenStore implements ExtTokenStore 
 
           jdbcTemplate.update(deleteExpiredRefreshTokenSql, new Object[] {new java.sql.Timestamp(timestamp)}, new int[] {Types.TIMESTAMP});
       }
-   
+
+    @Override
+    public Collection<OAuth2RefreshToken> findRefreshTokensBySubject(String subjectId) {
+        // as for access tokens: unreadable tokens are removed and skipped
+        List<OAuth2RefreshToken> refreshTokens = jdbcTemplate.query(
+            selectRefreshTokensFromSubjectSql,
+            (rs, rowNum) -> {
+                try {
+                    return deserializeRefreshToken(rs.getBytes(2));
+                } catch (IllegalArgumentException e) {
+                    jdbcTemplate.update(deleteRefreshTokenByIdSql, rs.getString(1));
+                    return null;
+                }
+            },
+            subjectId
+        );
+
+        return refreshTokens.stream().filter(Objects::nonNull).collect(Collectors.toList());
+    }
+
+    @Override
+    public void removeTokensBySubject(String subjectId) {
+        if (subjectId == null) {
+            // nothing to match: client only tokens have no subject
+            return;
+        }
+
+        // refresh tokens first: we need to revoke all their access tokens as well
+        Collection<OAuth2RefreshToken> refreshTokens = findRefreshTokensBySubject(subjectId);
+        for (OAuth2RefreshToken refreshToken : refreshTokens) {
+            removeAccessTokenUsingRefreshToken(refreshToken);
+            removeRefreshToken(refreshToken);
+        }
+
+        // access tokens left are those issued without a refresh token
+        Collection<OAuth2AccessToken> accessTokens = findTokensBySubject(subjectId);
+        for (OAuth2AccessToken accessToken : accessTokens) {
+            removeAccessToken(accessToken);
+        }
+
+        logger.debug(
+            "removed {} refresh tokens with their access tokens and {} other access tokens for subject {}",
+            refreshTokens.size(),
+            accessTokens.size(),
+            subjectId
+        );
+    }
 }
