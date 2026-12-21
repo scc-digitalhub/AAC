@@ -16,15 +16,12 @@
 
 package it.smartcommunitylab.aac.identity;
 
-import it.smartcommunitylab.aac.Config;
 import it.smartcommunitylab.aac.core.ConfigurableProviderManager;
 import it.smartcommunitylab.aac.identity.model.ConfigurableIdentityProvider;
 import it.smartcommunitylab.aac.identity.service.IdentityProviderService;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 
 @Service
-@PreAuthorize("hasAuthority('" + Config.R_ADMIN + "')" + " or hasAuthority(#realm+':" + Config.R_ADMIN + "')")
 public class IdentityProviderManager
     extends ConfigurableProviderManager<ConfigurableIdentityProvider, IdentityProviderAuthority<?, ?, ?>> {
 
