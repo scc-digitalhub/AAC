@@ -61,6 +61,9 @@ public class AutoJdbcTokenStore extends JdbcTokenStore implements ExtTokenStore 
 	private static final String DEFAULT_REFRESH_TOKEN_INSERT_STATEMENT = "insert into oauth_refresh_token (token_id, token, authentication_id, user_name, client_id, issued_at, expires_at, authentication) values (?, ?, ?, ?, ?, ?, ?, ?)";
 	private static final String DEFAULT_DELETE_EXPIRED_ACCESS_TOKENS_STATEMENT = "delete from oauth_access_token where expires_at < ?";
     private static final String DEFAULT_DELETE_EXPIRED_REFRESH_TOKENS_STATEMENT = "delete from oauth_refresh_token where expires_at < ?";
+    // TODO rename the user_name column to subject_id: it holds the subject id, not the username
+    private static final String DEFAULT_DELETE_ACCESS_TOKENS_BY_SUBJECT_STATEMENT = "delete from oauth_access_token where user_name = ?";
+    private static final String DEFAULT_DELETE_REFRESH_TOKENS_BY_SUBJECT_STATEMENT = "delete from oauth_refresh_token where user_name = ?";
 
     private String insertAccessTokenSql = DEFAULT_ACCESS_TOKEN_INSERT_STATEMENT;
     private String selectAccessTokenFromRefreshTokenSql = DEFAULT_SELECT_ACCESS_TOKEN_FROM_REFRESH_TOKEN;
@@ -69,6 +72,8 @@ public class AutoJdbcTokenStore extends JdbcTokenStore implements ExtTokenStore 
 	private String insertRefreshTokenSql = DEFAULT_REFRESH_TOKEN_INSERT_STATEMENT;
     private String selectRefreshTokenSql = DEFAULT_REFRESH_TOKEN_SELECT_STATEMENT;
     private String deleteExpiredRefreshTokenSql = DEFAULT_DELETE_EXPIRED_REFRESH_TOKENS_STATEMENT;
+    private String deleteAccessTokensBySubjectSql = DEFAULT_DELETE_ACCESS_TOKENS_BY_SUBJECT_STATEMENT;
+    private String deleteRefreshTokensBySubjectSql = DEFAULT_DELETE_REFRESH_TOKENS_BY_SUBJECT_STATEMENT;
 
     private AuthenticationKeyGenerator authenticationKeyGenerator = new DefaultAuthenticationKeyGenerator();
 
@@ -222,5 +227,31 @@ public class AutoJdbcTokenStore extends JdbcTokenStore implements ExtTokenStore 
 
           jdbcTemplate.update(deleteExpiredRefreshTokenSql, new Object[] {new java.sql.Timestamp(timestamp)}, new int[] {Types.TIMESTAMP});
       }
-   
+
+    @Override
+    public void removeAccessTokensBySubject(String subjectId) {
+        if (subjectId == null) {
+            // nothing to match: client only tokens have no subject
+            return;
+        }
+
+        jdbcTemplate.update(deleteAccessTokensBySubjectSql, subjectId);
+    }
+
+    @Override
+    public void removeRefreshTokensBySubject(String subjectId) {
+        if (subjectId == null) {
+            // nothing to match: client only tokens have no subject
+            return;
+        }
+
+        jdbcTemplate.update(deleteRefreshTokensBySubjectSql, subjectId);
+    }
+
+    @Override
+    public void removeTokensBySubject(String subjectId) {
+        // refresh tokens first: no access token can be obtained from them in the meantime
+        removeRefreshTokensBySubject(subjectId);
+        removeAccessTokensBySubject(subjectId);
+    }
 }

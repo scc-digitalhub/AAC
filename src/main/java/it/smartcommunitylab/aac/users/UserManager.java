@@ -317,7 +317,9 @@ public class UserManager {
             approvalStore.revokeApprovals(clientApprovals);
         } catch (Exception e) {}
 
-        // TODO tokens
+        // tokens are stored by subject: remove those of this user
+        tokenStore.removeTokensBySubject(userId);
+
         // TODO proxy for different realms?
 
         // let userService handle account, registrations etc

@@ -174,6 +174,7 @@ public class MyUserManager {
         return userService.getUser(curUserDetails(), r.getSlug());
     }
 
+    @Transactional(readOnly = false)
     public void deleteMyUser() {
         UserDetails details = curUserDetails();
         String userId = details.getSubjectId();
@@ -193,7 +194,8 @@ public class MyUserManager {
                 approvalStore.revokeApprovals(clientApprovals);
             } catch (Exception e) {}
 
-            // TODO tokens
+            // tokens are stored by subject: remove those of this user
+            tokenStore.removeTokensBySubject(userId);
 
             // let userService handle account, registrations etc
             userService.deleteUser(userId);
