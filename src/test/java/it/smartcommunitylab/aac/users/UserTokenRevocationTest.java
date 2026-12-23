@@ -182,7 +182,6 @@ public class UserTokenRevocationTest {
 
         // nothing to match without a subject: no error, no token removed
         assertThatCode(() -> tokenStore.removeTokensBySubject(null)).doesNotThrowAnyException();
-        assertThat(tokenStore.findRefreshTokensBySubject(null)).isEmpty();
 
         assertThat(tokenStore.readRefreshToken(refreshToken)).isNotNull();
     }
